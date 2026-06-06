@@ -10,11 +10,13 @@
     "isolatedModules": true,
     "noEmit": true,
     "types": [
-      "node"
+      "node",
+      "react-native-vector-icons"
     ]
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx"
+    "**/*.tsx",
+    "declarations.d.ts"
   ]
 }
