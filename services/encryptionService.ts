@@ -250,4 +250,26 @@ export class EncryptionService {
         const users = await this.getAllUsers();
         return Object.keys(users);
     }
+
+    // Add these methods to the EncryptionService class
+
+    // Get local backup
+    async getLocalBackup(): Promise<any> {
+        const users = await this.getAllUsers();
+        const currentUser = await this.getCurrentUser();
+        if (currentUser && users[currentUser.toLowerCase()]) {
+            return users[currentUser.toLowerCase()];
+        }
+        return null;
+    }
+
+    // Restore from local backup
+    async restoreFromLocalBackup(backupData: any): Promise<void> {
+        const users = await this.getAllUsers();
+        const currentUser = await this.getCurrentUser();
+        if (currentUser && users[currentUser.toLowerCase()]) {
+            users[currentUser.toLowerCase()] = backupData;
+            await this.saveAllUsers(users);
+        }
+    }
 }
