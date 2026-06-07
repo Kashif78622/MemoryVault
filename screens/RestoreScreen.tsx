@@ -2,17 +2,21 @@ import React, { useState } from 'react';
 import {
     View,
     Text,
-    TextInput,
-    TouchableOpacity,
     StyleSheet,
     ScrollView,
     KeyboardAvoidingView,
     Platform,
-    Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomAlert } from '../components/CustomAlert';
+import { CustomInput } from '../components/CustomInput';
+import { WarningBanner } from '../components/WarningBanner';
+import { AppIcon } from '../components/AppIcon';
+import { ScreenBackground } from '../components/ScreenBackground';
+import { GlassCard } from '../components/GlassCard';
+import { PrimaryButton } from '../components/PrimaryButton';
 import { EncryptionService } from '../services/encryptionService';
+import { colors, spacing, radius, typography } from '../theme';
 
 export default function RestoreScreen({ navigation }: any) {
     const [nickname, setNickname] = useState('');
@@ -42,9 +46,7 @@ export default function RestoreScreen({ navigation }: any) {
         setAlertVisible(true);
 
         if (autoClose && type !== 'loading') {
-            setTimeout(() => {
-                setAlertVisible(false);
-            }, 2000);
+            setTimeout(() => setAlertVisible(false), 2000);
         }
     };
 
@@ -61,7 +63,6 @@ export default function RestoreScreen({ navigation }: any) {
             newErrors.nickname = 'Nickname is required';
             isValid = false;
         }
-
         if (!recoveryPhrase.trim()) {
             newErrors.recoveryPhrase = 'Recovery phrase is required';
             isValid = false;
@@ -69,7 +70,6 @@ export default function RestoreScreen({ navigation }: any) {
             newErrors.recoveryPhrase = 'Please enter a valid 12-word recovery phrase';
             isValid = false;
         }
-
         if (!newPassphrase) {
             newErrors.newPassphrase = 'New passphrase is required';
             isValid = false;
@@ -77,7 +77,6 @@ export default function RestoreScreen({ navigation }: any) {
             newErrors.newPassphrase = 'Passphrase must be at least 4 characters';
             isValid = false;
         }
-
         if (newPassphrase !== confirmPassphrase) {
             newErrors.confirmPassphrase = 'Passphrases do not match';
             isValid = false;
@@ -99,13 +98,11 @@ export default function RestoreScreen({ navigation }: any) {
 
             if (result.success) {
                 showAlert('success', 'Vault Restored!', 'Your account has been restored successfully', true);
-                setTimeout(() => {
-                    navigation.replace('Gallery');
-                }, 1500);
+                setTimeout(() => navigation.replace('Gallery'), 1500);
             } else {
                 showAlert('error', 'Restore Failed', result.message, true);
             }
-        } catch (error) {
+        } catch {
             setAlertVisible(false);
             showAlert('error', 'Error', 'Failed to restore account', true);
         } finally {
@@ -114,215 +111,156 @@ export default function RestoreScreen({ navigation }: any) {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                style={styles.keyboardView}
-            >
-                <ScrollView contentContainerStyle={styles.scrollContent}>
-                    <View style={styles.content}>
-                        <View style={styles.iconContainer}>
-                            <Text style={styles.iconEmoji}>🔄</Text>
+        <ScreenBackground>
+            <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.keyboardView}
+                >
+                    <ScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <View style={styles.heroSection}>
+                            <View style={styles.logoRing}>
+                                <AppIcon name="refresh-outline" size={36} color={colors.primaryLight} />
+                            </View>
+                            <Text style={styles.title}>Restore Your Vault</Text>
+                            <Text style={styles.subtitle}>
+                                Enter your recovery phrase to regain access to your memories
+                            </Text>
                         </View>
 
-                        <Text style={styles.title}>Restore Your Vault</Text>
-                        <Text style={styles.subtitle}>
-                            Enter your recovery phrase to restore access to your memories
-                        </Text>
-
-                        <View style={styles.inputContainer}>
-                            <Text style={styles.label}>Nickname</Text>
-                            <TextInput
-                                style={[styles.input, errors.nickname && styles.inputError]}
+                        <GlassCard>
+                            <CustomInput
+                                label="Nickname"
                                 placeholder="Enter your nickname"
-                                placeholderTextColor="#666"
+                                icon="person-outline"
                                 value={nickname}
                                 onChangeText={setNickname}
+                                error={errors.nickname}
                             />
-                            {errors.nickname ? <Text style={styles.errorText}>{errors.nickname}</Text> : null}
-                        </View>
 
-                        <View style={styles.inputContainer}>
-                            <Text style={styles.label}>Recovery Phrase</Text>
-                            <TextInput
-                                style={[styles.input, styles.textArea, errors.recoveryPhrase && styles.inputError]}
+                            <CustomInput
+                                label="Recovery Phrase"
                                 placeholder="Enter your 12-word recovery phrase"
-                                placeholderTextColor="#666"
+                                icon="document-text-outline"
                                 multiline
                                 numberOfLines={3}
                                 value={recoveryPhrase}
                                 onChangeText={setRecoveryPhrase}
-                                autoCapitalize="none"
+                                error={errors.recoveryPhrase}
                             />
-                            {errors.recoveryPhrase ? <Text style={styles.errorText}>{errors.recoveryPhrase}</Text> : null}
-                            <Text style={styles.hintText}>
-                                Enter the 12 words you saved during account creation, separated by spaces
-                            </Text>
-                        </View>
+                            {!errors.recoveryPhrase && (
+                                <Text style={styles.hintText}>
+                                    Enter the 12 words you saved during account creation, separated by spaces
+                                </Text>
+                            )}
 
-                        <View style={styles.inputContainer}>
-                            <Text style={styles.label}>New Passphrase</Text>
-                            <TextInput
-                                style={[styles.input, errors.newPassphrase && styles.inputError]}
+                            <CustomInput
+                                label="New Passphrase"
                                 placeholder="Create a new passphrase"
-                                placeholderTextColor="#666"
+                                icon="lock-closed-outline"
                                 secureTextEntry
                                 value={newPassphrase}
                                 onChangeText={setNewPassphrase}
+                                error={errors.newPassphrase}
                             />
-                            {errors.newPassphrase ? <Text style={styles.errorText}>{errors.newPassphrase}</Text> : null}
-                        </View>
 
-                        <View style={styles.inputContainer}>
-                            <Text style={styles.label}>Confirm Passphrase</Text>
-                            <TextInput
-                                style={[styles.input, errors.confirmPassphrase && styles.inputError]}
+                            <CustomInput
+                                label="Confirm Passphrase"
                                 placeholder="Confirm your new passphrase"
-                                placeholderTextColor="#666"
+                                icon="checkmark-circle-outline"
                                 secureTextEntry
                                 value={confirmPassphrase}
                                 onChangeText={setConfirmPassphrase}
+                                error={errors.confirmPassphrase}
                             />
-                            {errors.confirmPassphrase ? <Text style={styles.errorText}>{errors.confirmPassphrase}</Text> : null}
-                        </View>
 
-                        <TouchableOpacity
-                            style={styles.restoreButton}
-                            onPress={handleRestore}
-                            disabled={loading}
-                        >
-                            <Text style={styles.restoreButtonIcon}>🔄</Text>
-                            <Text style={styles.restoreButtonText}>Restore My Vault</Text>
-                        </TouchableOpacity>
+                            <PrimaryButton
+                                label="Restore My Vault"
+                                icon="refresh-outline"
+                                onPress={handleRestore}
+                                loading={loading}
+                                disabled={loading}
+                                style={styles.submitButton}
+                            />
+                        </GlassCard>
 
-                        <View style={styles.infoBox}>
-                            <Text style={styles.infoIcon}>ℹ️</Text>
-                            <Text style={styles.infoText}>
-                                Restoring your vault will recover all your memories and categories.
-                                You'll need to create a new passphrase.
-                            </Text>
-                        </View>
-                    </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
+                        <WarningBanner
+                            variant="info"
+                            message="Restoring your vault will recover all your memories and categories. You'll need to create a new passphrase."
+                            style={styles.infoBox}
+                        />
+                    </ScrollView>
+                </KeyboardAvoidingView>
 
-            <CustomAlert
-                visible={alertVisible}
-                type={alertType}
-                title={alertTitle}
-                message={alertMessage}
-                onClose={() => setAlertVisible(false)}
-            />
-        </SafeAreaView>
+                <CustomAlert
+                    visible={alertVisible}
+                    type={alertType}
+                    title={alertTitle}
+                    message={alertMessage}
+                    onClose={() => setAlertVisible(false)}
+                />
+            </SafeAreaView>
+        </ScreenBackground>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
+    safeArea: {
         flex: 1,
-        backgroundColor: '#000',
     },
     keyboardView: {
         flex: 1,
     },
     scrollContent: {
         flexGrow: 1,
+        padding: spacing.lg,
+        paddingBottom: spacing.xxl,
     },
-    content: {
-        flex: 1,
-        padding: 24,
-        paddingTop: 20,
-    },
-    iconContainer: {
+    heroSection: {
         alignItems: 'center',
-        marginBottom: 20,
+        marginBottom: spacing.lg,
+        marginTop: spacing.sm,
     },
-    iconEmoji: {
-        fontSize: 64,
+    logoRing: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        backgroundColor: colors.glowPrimary,
+        borderWidth: 1,
+        borderColor: colors.borderFocus,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: spacing.md,
     },
     title: {
-        fontSize: 28,
-        fontWeight: 'bold',
-        color: '#fff',
+        ...typography.title,
+        color: colors.text,
         textAlign: 'center',
-        marginBottom: 8,
+        marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: 14,
-        color: '#666',
+        ...typography.caption,
+        color: colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 32,
+        maxWidth: 300,
+        lineHeight: 20,
     },
-    inputContainer: {
-        marginBottom: 20,
-    },
-    label: {
-        color: '#fff',
-        fontSize: 14,
-        fontWeight: '500',
-        marginBottom: 8,
-    },
-    input: {
-        backgroundColor: '#1a1a1a',
-        borderRadius: 12,
-        padding: 16,
-        color: '#fff',
-        fontSize: 16,
-    },
-    textArea: {
-        minHeight: 80,
-        textAlignVertical: 'top',
-    },
-    inputError: {
-        borderWidth: 1,
-        borderColor: '#f44336',
-    },
-    errorText: {
-        color: '#f44336',
-        fontSize: 12,
-        marginTop: 4,
-        marginLeft: 4,
+    submitButton: {
+        marginTop: spacing.sm,
     },
     hintText: {
-        color: '#666',
+        color: colors.textMuted,
         fontSize: 12,
-        marginTop: 8,
-    },
-    restoreButton: {
-        backgroundColor: '#007AFF',
-        paddingVertical: 16,
-        borderRadius: 12,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 16,
-        marginBottom: 20,
-    },
-    restoreButtonIcon: {
-        fontSize: 20,
-        color: '#fff',
-        marginRight: 8,
-    },
-    restoreButtonText: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: '600',
+        marginTop: -10,
+        marginBottom: spacing.md,
+        marginLeft: 4,
+        lineHeight: 17,
     },
     infoBox: {
-        backgroundColor: '#1a1a1a',
-        borderRadius: 12,
-        padding: 16,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-    infoIcon: {
-        fontSize: 24,
-    },
-    infoText: {
-        flex: 1,
-        color: '#666',
-        fontSize: 12,
-        lineHeight: 18,
+        marginTop: spacing.lg,
     },
 });

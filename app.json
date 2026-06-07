@@ -6,11 +6,18 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "backgroundColor": "#070B14",
     "assetBundlePatterns": [
       "**/*"
     ],
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070B14"
+    },
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.kashiii7432.memoryvault",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Memory Vault needs access to your photo library to import and encrypt your memories."
       }
@@ -18,12 +25,13 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#070B14"
       },
       "package": "com.kashiii7432.memoryvault",
       "permissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -31,11 +39,28 @@
     },
     "plugins": [
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#070B14",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "dark": {
+            "backgroundColor": "#070B14",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Memory Vault needs access to your photos to encrypt and store them securely."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "59057589-8ca3-4e9d-a0f8-462a35db2242"
+      }
+    }
   }
 }

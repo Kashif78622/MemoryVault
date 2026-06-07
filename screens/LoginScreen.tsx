@@ -9,9 +9,20 @@ import {
     ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Clipboard from 'expo-clipboard';
 import { CustomInput } from '../components/CustomInput';
 import { CustomAlert } from '../components/CustomAlert';
+import { PassphrasePrompt } from '../components/PassphrasePrompt';
+import { WarningBanner } from '../components/WarningBanner';
+import { AppIcon } from '../components/AppIcon';
+import { ScreenBackground } from '../components/ScreenBackground';
+import { GlassCard } from '../components/GlassCard';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { ProgressOverlay } from '../components/ProgressOverlay';
 import { EncryptionService } from '../services/encryptionService';
+import { BackupService } from '../services/backupService';
+import { colors, spacing, radius, typography } from '../theme';
 
 export default function LoginScreen({ navigation }: any) {
     const [isLoginMode, setIsLoginMode] = useState(true);
@@ -22,20 +33,25 @@ export default function LoginScreen({ navigation }: any) {
     const [showRecoveryDisplay, setShowRecoveryDisplay] = useState(false);
     const [generatedRecoveryPhrase, setGeneratedRecoveryPhrase] = useState('');
 
-    // Alert states
     const [alertVisible, setAlertVisible] = useState(false);
     const [alertType, setAlertType] = useState<'success' | 'error' | 'info' | 'loading'>('info');
     const [alertTitle, setAlertTitle] = useState('');
     const [alertMessage, setAlertMessage] = useState('');
 
-    // Validation errors
     const [errors, setErrors] = useState({
         nickname: '',
         passphrase: '',
         confirmPassphrase: '',
     });
+    const [showPassphrasePrompt, setShowPassphrasePrompt] = useState(false);
+    const [pendingRestoreUri, setPendingRestoreUri] = useState<string | null>(null);
+    const [restoreProgressVisible, setRestoreProgressVisible] = useState(false);
+    const [restoreProgressCurrent, setRestoreProgressCurrent] = useState(0);
+    const [restoreProgressTotal, setRestoreProgressTotal] = useState(1);
+    const [restoreProgressMessage, setRestoreProgressMessage] = useState('');
 
     const encryptionService = EncryptionService.getInstance();
+    const backupService = BackupService.getInstance();
 
     const showAlert = (type: 'success' | 'error' | 'info' | 'loading', title: string, message: string, autoClose?: boolean) => {
         setAlertType(type);
@@ -44,9 +60,7 @@ export default function LoginScreen({ navigation }: any) {
         setAlertVisible(true);
 
         if (autoClose && type !== 'loading') {
-            setTimeout(() => {
-                setAlertVisible(false);
-            }, 2000);
+            setTimeout(() => setAlertVisible(false), 2000);
         }
     };
 
@@ -58,7 +72,6 @@ export default function LoginScreen({ navigation }: any) {
             newErrors.nickname = 'Nickname is required';
             isValid = false;
         }
-
         if (!passphrase) {
             newErrors.passphrase = 'Passphrase is required';
             isValid = false;
@@ -79,7 +92,6 @@ export default function LoginScreen({ navigation }: any) {
             newErrors.nickname = 'Nickname must be at least 3 characters';
             isValid = false;
         }
-
         if (!passphrase) {
             newErrors.passphrase = 'Passphrase is required';
             isValid = false;
@@ -87,7 +99,6 @@ export default function LoginScreen({ navigation }: any) {
             newErrors.passphrase = 'Passphrase must be at least 4 characters';
             isValid = false;
         }
-
         if (passphrase !== confirmPassphrase) {
             newErrors.confirmPassphrase = 'Passphrases do not match';
             isValid = false;
@@ -95,6 +106,64 @@ export default function LoginScreen({ navigation }: any) {
 
         setErrors(newErrors);
         return isValid;
+    };
+
+    const handleRestoreFromBackupFile = async () => {
+        try {
+            const result = await DocumentPicker.getDocumentAsync({
+                type: '*/*',
+                copyToCacheDirectory: true,
+            });
+            if (result.canceled || !result.assets?.[0]) return;
+            setPendingRestoreUri(result.assets[0].uri);
+            setShowPassphrasePrompt(true);
+        } catch {
+            showAlert('error', 'Error', 'Failed to select backup file', true);
+        }
+    };
+
+    const handleRestoreWithPassphrase = async (passphraseInput: string) => {
+        setShowPassphrasePrompt(false);
+
+        if (!passphraseInput) {
+            showAlert('error', 'Error', 'Passphrase is required', true);
+            return;
+        }
+        if (!pendingRestoreUri) {
+            showAlert('error', 'Error', 'No backup file selected', true);
+            return;
+        }
+
+        setLoading(true);
+        setRestoreProgressVisible(true);
+        setRestoreProgressCurrent(0);
+        setRestoreProgressTotal(1);
+        setRestoreProgressMessage('Starting restore...');
+
+        try {
+            const restoreResult = await backupService.restoreFromBackup(
+                pendingRestoreUri,
+                passphraseInput,
+                (progress) => {
+                    setRestoreProgressCurrent(progress.current);
+                    setRestoreProgressTotal(progress.total);
+                    setRestoreProgressMessage(progress.message);
+                }
+            );
+
+            if (restoreResult.success) {
+                showAlert('success', 'Vault Restored!', restoreResult.message || 'Backup restored successfully', true);
+                setTimeout(() => navigation.replace('Gallery'), 1500);
+            } else {
+                showAlert('error', 'Restore Failed', restoreResult.error || 'Could not restore backup', true);
+            }
+        } catch {
+            showAlert('error', 'Restore Failed', 'An error occurred', true);
+        } finally {
+            setLoading(false);
+            setPendingRestoreUri(null);
+            setRestoreProgressVisible(false);
+        }
     };
 
     const handleLogin = async () => {
@@ -109,13 +178,11 @@ export default function LoginScreen({ navigation }: any) {
 
             if (result.success) {
                 showAlert('success', 'Welcome back!', `Hello, ${nickname}!`, true);
-                setTimeout(() => {
-                    navigation.replace('Gallery');
-                }, 1500);
+                setTimeout(() => navigation.replace('Gallery'), 1500);
             } else {
                 showAlert('error', 'Login Failed', result.message, true);
             }
-        } catch (error) {
+        } catch {
             setAlertVisible(false);
             showAlert('error', 'Error', 'An unexpected error occurred', true);
         } finally {
@@ -140,7 +207,7 @@ export default function LoginScreen({ navigation }: any) {
             } else {
                 showAlert('error', 'Signup Failed', result.message, true);
             }
-        } catch (error) {
+        } catch {
             setAlertVisible(false);
             showAlert('error', 'Error', 'Failed to create account', true);
         } finally {
@@ -148,200 +215,295 @@ export default function LoginScreen({ navigation }: any) {
         }
     };
 
+    const handleCopyRecoveryPhrase = async () => {
+        await Clipboard.setStringAsync(generatedRecoveryPhrase);
+        showAlert('success', 'Copied!', 'Recovery phrase copied to clipboard', true);
+    };
+
     if (showRecoveryDisplay) {
         return (
-            <SafeAreaView style={styles.container}>
-                <ScrollView contentContainerStyle={styles.recoveryContainer}>
-                    <View style={styles.recoveryCard}>
-                        <Text style={styles.recoveryIconEmoji}>🔐</Text>
-                        <Text style={styles.recoveryTitle}>Save Recovery Phrase</Text>
-                        <Text style={styles.recoveryWarning}>
-                            ⚠️ IMPORTANT: Write down these 12 words and keep them safe!
-                        </Text>
-                        <Text style={styles.recoveryWarning}>
-                            This is the ONLY way to recover your account if you forget your passphrase.
-                        </Text>
+            <ScreenBackground>
+                <SafeAreaView style={styles.safeArea}>
+                    <ScrollView contentContainerStyle={styles.recoveryContainer}>
+                        <GlassCard>
+                            <View style={styles.logoRing}>
+                                <AppIcon name="shield-checkmark-outline" size={40} color={colors.primaryLight} />
+                            </View>
 
-                        <View style={styles.phraseBox}>
-                            <Text style={styles.phraseText}>{generatedRecoveryPhrase}</Text>
-                        </View>
+                            <Text style={styles.recoveryTitle}>Save Recovery Phrase</Text>
+                            <Text style={styles.recoverySubtitle}>
+                                Store these words somewhere safe — they are your only backup if you forget your passphrase.
+                            </Text>
 
-                        <TouchableOpacity
-                            style={styles.recoveryButton}
-                            onPress={() => navigation.replace('Gallery')}
-                        >
-                            <Text style={styles.recoveryButtonText}>I've Saved My Recovery Phrase</Text>
-                        </TouchableOpacity>
-                    </View>
-                </ScrollView>
-            </SafeAreaView>
+                            <WarningBanner
+                                title="Important"
+                                message="Write down these 12 words and keep them safe. This is the ONLY way to recover your account if you forget your passphrase."
+                                variant="warning"
+                                style={styles.recoveryWarningBanner}
+                            />
+
+                            <View style={styles.phraseBox}>
+                                <Text style={styles.phraseText}>{generatedRecoveryPhrase}</Text>
+                                <TouchableOpacity style={styles.copyButton} onPress={handleCopyRecoveryPhrase}>
+                                    <AppIcon name="copy-outline" size={18} color={colors.primaryLight} />
+                                    <Text style={styles.copyButtonText}>Copy to clipboard</Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            <PrimaryButton
+                                label="I've Saved My Recovery Phrase"
+                                icon="checkmark-circle-outline"
+                                onPress={() => navigation.replace('Gallery')}
+                            />
+                        </GlassCard>
+                    </ScrollView>
+                    <CustomAlert
+                        visible={alertVisible}
+                        type={alertType}
+                        title={alertTitle}
+                        message={alertMessage}
+                        onClose={() => setAlertVisible(false)}
+                    />
+                    <PassphrasePrompt
+                        visible={showPassphrasePrompt}
+                        title="Enter Passphrase"
+                        message="Enter the passphrase used when this backup was created"
+                        onCancel={() => {
+                            setShowPassphrasePrompt(false);
+                            setPendingRestoreUri(null);
+                        }}
+                        onSubmit={handleRestoreWithPassphrase}
+                    />
+                    <ProgressOverlay
+                        visible={restoreProgressVisible}
+                        title="Restoring Vault"
+                        current={restoreProgressCurrent}
+                        total={restoreProgressTotal}
+                        subtitle={restoreProgressMessage}
+                        minimized={false}
+                        icon="cloud-download-outline"
+                    />
+                </SafeAreaView>
+            </ScreenBackground>
         );
     }
 
     return (
-        <SafeAreaView style={styles.container}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                style={styles.keyboardView}
-            >
-                <ScrollView contentContainerStyle={styles.scrollContent}>
-                    <View style={styles.content}>
-                        {/* Logo/Icon */}
-                        <View style={styles.iconContainer}>
-                            <Text style={styles.iconEmoji}>🔒</Text>
+        <ScreenBackground>
+            <SafeAreaView style={styles.safeArea}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.keyboardView}
+                >
+                    <ScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <View style={styles.heroSection}>
+                            <View style={styles.logoRing}>
+                                <AppIcon name="lock-closed" size={36} color={colors.primaryLight} />
+                            </View>
+                            <Text style={styles.title}>Memory Vault</Text>
+                            <Text style={styles.subtitle}>
+                                Your private, encrypted memory storage
+                            </Text>
                         </View>
 
-                        <Text style={styles.title}>Memory Vault</Text>
-                        <Text style={styles.subtitle}>
-                            Your private encrypted memory storage
-                        </Text>
+                        <GlassCard style={styles.formCard}>
+                            <View style={styles.modeSwitch}>
+                                <TouchableOpacity
+                                    style={[styles.modeButton, isLoginMode && styles.activeMode]}
+                                    onPress={() => {
+                                        setIsLoginMode(true);
+                                        setErrors({ nickname: '', passphrase: '', confirmPassphrase: '' });
+                                    }}
+                                >
+                                    <AppIcon
+                                        name="key-outline"
+                                        size={18}
+                                        color={isLoginMode ? colors.textInverse : colors.textMuted}
+                                    />
+                                    <Text style={[styles.modeText, isLoginMode && styles.activeModeText]}>
+                                        Login
+                                    </Text>
+                                </TouchableOpacity>
 
-                        {/* Mode Switch - Only Login and Create */}
-                        <View style={styles.modeSwitch}>
-                            <TouchableOpacity
-                                style={[styles.modeButton, isLoginMode && styles.activeMode]}
-                                onPress={() => {
-                                    setIsLoginMode(true);
-                                    setErrors({ nickname: '', passphrase: '', confirmPassphrase: '' });
-                                }}
-                            >
-                                <Text style={styles.modeIcon}>🔑</Text>
-                                <Text style={[styles.modeText, isLoginMode && styles.activeModeText]}>
-                                    Login
-                                </Text>
-                            </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.modeButton, !isLoginMode && styles.activeMode]}
+                                    onPress={() => {
+                                        setIsLoginMode(false);
+                                        setErrors({ nickname: '', passphrase: '', confirmPassphrase: '' });
+                                    }}
+                                >
+                                    <AppIcon
+                                        name="sparkles-outline"
+                                        size={18}
+                                        color={!isLoginMode ? colors.textInverse : colors.textMuted}
+                                    />
+                                    <Text style={[styles.modeText, !isLoginMode && styles.activeModeText]}>
+                                        Create
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
 
-                            <TouchableOpacity
-                                style={[styles.modeButton, !isLoginMode && styles.activeMode]}
-                                onPress={() => {
-                                    setIsLoginMode(false);
-                                    setErrors({ nickname: '', passphrase: '', confirmPassphrase: '' });
-                                }}
-                            >
-                                <Text style={styles.modeIcon}>✨</Text>
-                                <Text style={[styles.modeText, !isLoginMode && styles.activeModeText]}>
-                                    Create Account
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Nickname Field */}
-                        <CustomInput
-                            label="Nickname"
-                            placeholder="Enter your nickname"
-                            icon="person"
-                            value={nickname}
-                            onChangeText={setNickname}
-                            error={errors.nickname}
-                        />
-
-                        {/* Passphrase Field */}
-                        <CustomInput
-                            label="Passphrase"
-                            placeholder="Enter your passphrase"
-                            icon="lock"
-                            secureTextEntry
-                            value={passphrase}
-                            onChangeText={setPassphrase}
-                            error={errors.passphrase}
-                        />
-
-                        {/* Confirm Passphrase (Signup only) */}
-                        {!isLoginMode && (
                             <CustomInput
-                                label="Confirm Passphrase"
-                                placeholder="Confirm your passphrase"
-                                icon="check"
-                                secureTextEntry
-                                value={confirmPassphrase}
-                                onChangeText={setConfirmPassphrase}
-                                error={errors.confirmPassphrase}
+                                label="Nickname"
+                                placeholder="Enter your nickname"
+                                icon="person"
+                                value={nickname}
+                                onChangeText={setNickname}
+                                error={errors.nickname}
                             />
-                        )}
 
-                        {/* Action Button */}
-                        <TouchableOpacity
-                            style={styles.button}
-                            onPress={isLoginMode ? handleLogin : handleSignup}
-                            disabled={loading}
-                        >
-                            <Text style={styles.buttonIcon}>
-                                {isLoginMode ? '🔓' : '🛡️'}
-                            </Text>
-                            <Text style={styles.buttonText}>
-                                {isLoginMode ? ' Unlock Vault' : ' Create Vault'}
-                            </Text>
-                        </TouchableOpacity>
+                            <CustomInput
+                                label="Passphrase"
+                                placeholder="Enter your passphrase"
+                                icon="lock"
+                                secureTextEntry
+                                value={passphrase}
+                                onChangeText={setPassphrase}
+                                error={errors.passphrase}
+                            />
 
-                        {/* Restore Link at Bottom */}
+                            {!isLoginMode && (
+                                <CustomInput
+                                    label="Confirm Passphrase"
+                                    placeholder="Confirm your passphrase"
+                                    icon="check"
+                                    secureTextEntry
+                                    value={confirmPassphrase}
+                                    onChangeText={setConfirmPassphrase}
+                                    error={errors.confirmPassphrase}
+                                />
+                            )}
+
+                            <PrimaryButton
+                                label={isLoginMode ? 'Unlock Vault' : 'Create Vault'}
+                                icon={isLoginMode ? 'lock-open-outline' : 'shield-outline'}
+                                onPress={isLoginMode ? handleLogin : handleSignup}
+                                loading={loading}
+                                disabled={loading}
+                                style={styles.submitButton}
+                            />
+                        </GlassCard>
+
                         <View style={styles.restoreContainer}>
+                            <TouchableOpacity
+                                onPress={handleRestoreFromBackupFile}
+                                style={styles.restoreLink}
+                            >
+                                <AppIcon name="folder-open-outline" size={18} color={colors.primaryLight} />
+                                <Text style={styles.restoreText}>
+                                    Restore from backup file (.mvault)
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={handleRestoreFromBackupFile}
+                                style={styles.restoreLink}
+                            >
+                                <AppIcon name="cloud-outline" size={18} color={colors.primaryLight} />
+                                <Text style={styles.restoreText}>
+                                    Restore from Google Drive (.mvault)
+                                </Text>
+                            </TouchableOpacity>
+
                             <TouchableOpacity
                                 onPress={() => navigation.navigate('Restore')}
                                 style={styles.restoreLink}
                             >
-                                <Text style={styles.restoreIcon}>🔄</Text>
+                                <AppIcon name="refresh-outline" size={18} color={colors.primaryLight} />
                                 <Text style={styles.restoreText}>
-                                    Forgot passphrase? Restore with recovery phrase
+                                    Forgot passphrase? Use recovery phrase
                                 </Text>
                             </TouchableOpacity>
                         </View>
-                    </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
+                    </ScrollView>
+                </KeyboardAvoidingView>
 
-            <CustomAlert
-                visible={alertVisible}
-                type={alertType}
-                title={alertTitle}
-                message={alertMessage}
-                onClose={() => setAlertVisible(false)}
-            />
-        </SafeAreaView>
+                <CustomAlert
+                    visible={alertVisible}
+                    type={alertType}
+                    title={alertTitle}
+                    message={alertMessage}
+                    onClose={() => setAlertVisible(false)}
+                />
+                <PassphrasePrompt
+                    visible={showPassphrasePrompt}
+                    title="Enter Passphrase"
+                    message="Enter the passphrase used when this backup was created"
+                    onCancel={() => {
+                        setShowPassphrasePrompt(false);
+                        setPendingRestoreUri(null);
+                    }}
+                    onSubmit={handleRestoreWithPassphrase}
+                />
+                <ProgressOverlay
+                    visible={restoreProgressVisible}
+                    title="Restoring Vault"
+                    current={restoreProgressCurrent}
+                    total={restoreProgressTotal}
+                    subtitle={restoreProgressMessage}
+                    minimized={false}
+                    icon="cloud-download-outline"
+                />
+            </SafeAreaView>
+        </ScreenBackground>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
+    safeArea: {
         flex: 1,
-        backgroundColor: '#000',
     },
     keyboardView: {
         flex: 1,
     },
     scrollContent: {
         flexGrow: 1,
-    },
-    content: {
-        flex: 1,
-        padding: 24,
+        padding: spacing.lg,
         justifyContent: 'center',
     },
-    iconContainer: {
+    heroSection: {
         alignItems: 'center',
-        marginBottom: 24,
+        marginBottom: spacing.lg,
     },
-    iconEmoji: {
-        fontSize: 80,
+    logoRing: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: colors.glowPrimary,
+        borderWidth: 1,
+        borderColor: colors.borderFocus,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: spacing.md,
     },
     title: {
-        fontSize: 32,
-        fontWeight: 'bold',
-        color: '#fff',
+        ...typography.hero,
+        color: colors.text,
         textAlign: 'center',
-        marginBottom: 12,
+        marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: 14,
-        color: '#666',
+        ...typography.caption,
+        color: colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 48,
+        maxWidth: 280,
+        lineHeight: 20,
+    },
+    formCard: {
+        marginBottom: spacing.md,
     },
     modeSwitch: {
         flexDirection: 'row',
-        backgroundColor: '#1a1a1a',
-        borderRadius: 12,
+        backgroundColor: colors.bgElevated,
+        borderRadius: radius.md,
         padding: 4,
-        marginBottom: 32,
+        marginBottom: spacing.lg,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     modeButton: {
         flex: 1,
@@ -350,110 +512,89 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 8,
         paddingVertical: 12,
-        borderRadius: 8,
+        borderRadius: radius.sm,
     },
     activeMode: {
-        backgroundColor: '#007AFF',
-    },
-    modeIcon: {
-        fontSize: 20,
+        backgroundColor: colors.primary,
     },
     modeText: {
-        color: '#666',
-        fontSize: 16,
+        color: colors.textMuted,
+        fontSize: 15,
         fontWeight: '600',
     },
     activeModeText: {
-        color: '#fff',
+        color: colors.textInverse,
     },
-    button: {
-        backgroundColor: '#007AFF',
-        paddingVertical: 16,
-        borderRadius: 12,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 16,
-        marginBottom: 24,
-    },
-    buttonIcon: {
-        fontSize: 20,
-        color: '#fff',
-    },
-    buttonText: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: '600',
+    submitButton: {
+        marginTop: spacing.sm,
     },
     restoreContainer: {
         alignItems: 'center',
-        paddingTop: 16,
-        borderTopWidth: 1,
-        borderTopColor: '#1a1a1a',
+        paddingTop: spacing.md,
+        gap: 4,
     },
     restoreLink: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        paddingVertical: 12,
-    },
-    restoreIcon: {
-        fontSize: 18,
+        paddingVertical: 10,
     },
     restoreText: {
-        color: '#007AFF',
+        color: colors.primaryLight,
         fontSize: 14,
-        textAlign: 'center',
+        fontWeight: '500',
     },
     recoveryContainer: {
         flexGrow: 1,
-        padding: 24,
+        padding: spacing.lg,
         justifyContent: 'center',
     },
-    recoveryCard: {
-        backgroundColor: '#1a1a1a',
-        borderRadius: 16,
-        padding: 24,
-    },
-    recoveryIconEmoji: {
-        fontSize: 60,
-        textAlign: 'center',
-        marginBottom: 16,
-    },
     recoveryTitle: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: '#fff',
+        ...typography.title,
+        color: colors.text,
         textAlign: 'center',
-        marginBottom: 16,
+        marginBottom: spacing.sm,
     },
-    recoveryWarning: {
-        color: '#ff9800',
-        fontSize: 14,
+    recoverySubtitle: {
+        ...typography.caption,
+        color: colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 8,
+        marginBottom: spacing.md,
+        lineHeight: 20,
+    },
+    recoveryWarningBanner: {
+        marginBottom: spacing.md,
     },
     phraseBox: {
-        backgroundColor: '#0a0a0a',
-        padding: 20,
-        borderRadius: 12,
-        marginVertical: 24,
+        backgroundColor: colors.bgElevated,
+        padding: spacing.lg,
+        borderRadius: radius.md,
+        marginBottom: spacing.lg,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     phraseText: {
-        color: '#fff',
+        color: colors.text,
         fontSize: 14,
         textAlign: 'center',
-        fontFamily: 'monospace',
+        fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+        lineHeight: 22,
+        marginBottom: spacing.md,
     },
-    recoveryButton: {
-        backgroundColor: '#007AFF',
-        paddingVertical: 16,
-        borderRadius: 12,
+    copyButton: {
+        flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingVertical: 10,
+        borderRadius: radius.sm,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.borderFocus,
     },
-    recoveryButtonText: {
-        color: '#fff',
-        fontSize: 16,
+    copyButtonText: {
+        color: colors.primaryLight,
+        fontSize: 14,
         fontWeight: '600',
     },
 });

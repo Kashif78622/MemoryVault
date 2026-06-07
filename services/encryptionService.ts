@@ -1,18 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+    UserData,
+    MediaItem,
+    CategoryType,
+    CategoryItem,
+    generateId,
+    normalizeUserData,
+} from '../types/vault';
 
 const STORAGE_KEYS = {
     ALL_USERS: 'all_users',
     CURRENT_USER: 'current_user',
 };
 
-interface UserData {
-    nickname: string;
-    passphrase: string;
-    recoveryPhrase: string;
-    createdAt: string;
-    categories: string[];
-    media: any[];
-}
+export type { UserData, MediaItem, CategoryType, CategoryItem };
 
 export class EncryptionService {
     private static instance: EncryptionService;
@@ -25,51 +26,49 @@ export class EncryptionService {
         return EncryptionService.instance;
     }
 
-    // Get all users
-    private async getAllUsers(): Promise<Record<string, UserData>> {
+    async getAllUsers(): Promise<Record<string, UserData>> {
         const usersJson = await AsyncStorage.getItem(STORAGE_KEYS.ALL_USERS);
-        return usersJson ? JSON.parse(usersJson) : {};
+        if (!usersJson) return {};
+
+        const raw = JSON.parse(usersJson) as Record<string, Record<string, unknown>>;
+        const normalized: Record<string, UserData> = {};
+        for (const [key, user] of Object.entries(raw)) {
+            normalized[key] = normalizeUserData(user);
+        }
+        return normalized;
     }
 
-    // Save all users
     private async saveAllUsers(users: Record<string, UserData>): Promise<void> {
         await AsyncStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(users));
     }
 
-    // Check if nickname exists
     async isNicknameExists(nickname: string): Promise<boolean> {
         const users = await this.getAllUsers();
         return users.hasOwnProperty(nickname.toLowerCase());
     }
 
-    // Create new account
     async createAccount(nickname: string, passphrase: string): Promise<{ success: boolean; message: string }> {
         try {
-            // Check if nickname already exists
             const exists = await this.isNicknameExists(nickname);
             if (exists) {
                 return { success: false, message: 'Nickname already exists' };
             }
 
-            // Generate recovery phrase
             const recoveryPhrase = this.generateRecoveryPhrase();
 
-            // Create user data
             const userData: UserData = {
-                nickname: nickname,
-                passphrase: passphrase,
-                recoveryPhrase: recoveryPhrase,
+                nickname,
+                passphrase,
+                recoveryPhrase,
                 createdAt: new Date().toISOString(),
-                categories: [],
+                categoryTypes: [],
+                categoryItems: [],
                 media: [],
             };
 
-            // Save user
             const users = await this.getAllUsers();
             users[nickname.toLowerCase()] = userData;
             await this.saveAllUsers(users);
-
-            // Set as current user
             await this.setCurrentUser(nickname);
 
             return { success: true, message: recoveryPhrase };
@@ -79,27 +78,21 @@ export class EncryptionService {
         }
     }
 
-    // Restore account using recovery phrase
     async restoreAccount(nickname: string, recoveryPhrase: string, newPassphrase: string): Promise<{ success: boolean; message: string }> {
         try {
             const users = await this.getAllUsers();
             const userKey = nickname.toLowerCase();
 
-            // Check if account exists
             if (!users[userKey]) {
                 return { success: false, message: 'Account not found with this nickname' };
             }
 
-            // Verify recovery phrase
             if (users[userKey].recoveryPhrase !== recoveryPhrase.trim()) {
                 return { success: false, message: 'Invalid recovery phrase' };
             }
 
-            // Update passphrase
             users[userKey].passphrase = newPassphrase;
             await this.saveAllUsers(users);
-
-            // Set as current user
             await this.setCurrentUser(nickname);
 
             return { success: true, message: 'Account restored successfully' };
@@ -109,7 +102,6 @@ export class EncryptionService {
         }
     }
 
-    // Login with nickname and passphrase
     async login(nickname: string, passphrase: string): Promise<{ success: boolean; message: string }> {
         try {
             const users = await this.getAllUsers();
@@ -123,9 +115,7 @@ export class EncryptionService {
                 return { success: false, message: 'Invalid passphrase' };
             }
 
-            // Set as current user
             await this.setCurrentUser(nickname);
-
             return { success: true, message: 'Login successful' };
         } catch (error) {
             console.error('Login error:', error);
@@ -133,13 +123,11 @@ export class EncryptionService {
         }
     }
 
-    // Set current user
     async setCurrentUser(nickname: string): Promise<void> {
         this.currentUser = nickname;
         await AsyncStorage.setItem(STORAGE_KEYS.CURRENT_USER, nickname);
     }
 
-    // Get current user
     async getCurrentUser(): Promise<string | null> {
         if (this.currentUser) {
             return this.currentUser;
@@ -148,7 +136,6 @@ export class EncryptionService {
         return this.currentUser;
     }
 
-    // Get current user data
     async getCurrentUserData(): Promise<UserData | null> {
         const currentUser = await this.getCurrentUser();
         if (!currentUser) return null;
@@ -157,7 +144,6 @@ export class EncryptionService {
         return users[currentUser.toLowerCase()] || null;
     }
 
-    // Update current user data
     async updateCurrentUserData(data: Partial<UserData>): Promise<void> {
         const currentUser = await this.getCurrentUser();
         if (!currentUser) return;
@@ -171,51 +157,174 @@ export class EncryptionService {
         }
     }
 
-    // Get user nickname
     async getNickname(): Promise<string | null> {
         const userData = await this.getCurrentUserData();
         return userData?.nickname || null;
     }
 
-    // Save category
-    async saveCategory(category: string): Promise<void> {
+    // --- Category types ---
+
+    async getCategoryTypes(): Promise<CategoryType[]> {
         const userData = await this.getCurrentUserData();
-        if (userData) {
-            if (!userData.categories.includes(category)) {
-                userData.categories.push(category);
-                await this.updateCurrentUserData({ categories: userData.categories });
-            }
+        return userData?.categoryTypes ?? [];
+    }
+
+    async addCategoryType(name: string): Promise<CategoryType | null> {
+        const trimmed = name.trim();
+        if (!trimmed) return null;
+
+        const userData = await this.getCurrentUserData();
+        if (!userData) return null;
+
+        const exists = userData.categoryTypes.some(
+            (t) => t.name.toLowerCase() === trimmed.toLowerCase()
+        );
+        if (exists) return null;
+
+        const newType: CategoryType = {
+            id: generateId(),
+            name: trimmed,
+            created_at: new Date().toISOString(),
+        };
+
+        await this.updateCurrentUserData({
+            categoryTypes: [...userData.categoryTypes, newType],
+        });
+        return newType;
+    }
+
+    async deleteCategoryType(typeId: string): Promise<void> {
+        const userData = await this.getCurrentUserData();
+        if (!userData) return;
+
+        const removedItemIds = new Set(
+            userData.categoryItems.filter((i) => i.typeId === typeId).map((i) => i.id)
+        );
+
+        await this.updateCurrentUserData({
+            categoryTypes: userData.categoryTypes.filter((t) => t.id !== typeId),
+            categoryItems: userData.categoryItems.filter((i) => i.typeId !== typeId),
+            media: userData.media.map((m) => ({
+                ...m,
+                categoryItemIds: (m.categoryItemIds ?? []).filter((id) => !removedItemIds.has(id)),
+            })),
+        });
+    }
+
+    // --- Category items ---
+
+    async getCategoryItems(typeId?: string): Promise<CategoryItem[]> {
+        const userData = await this.getCurrentUserData();
+        if (!userData) return [];
+        if (typeId) {
+            return userData.categoryItems.filter((i) => i.typeId === typeId);
         }
+        return userData.categoryItems;
     }
 
-    // Get all categories
-    async getCategories(): Promise<string[]> {
+    async addCategoryItem(typeId: string, name: string): Promise<CategoryItem | null> {
+        const trimmed = name.trim();
+        if (!trimmed) return null;
+
         const userData = await this.getCurrentUserData();
-        return userData?.categories || [];
+        if (!userData) return null;
+
+        const typeExists = userData.categoryTypes.some((t) => t.id === typeId);
+        if (!typeExists) return null;
+
+        const exists = userData.categoryItems.some(
+            (i) => i.typeId === typeId && i.name.toLowerCase() === trimmed.toLowerCase()
+        );
+        if (exists) return null;
+
+        const newItem: CategoryItem = {
+            id: generateId(),
+            typeId,
+            name: trimmed,
+            created_at: new Date().toISOString(),
+        };
+
+        await this.updateCurrentUserData({
+            categoryItems: [...userData.categoryItems, newItem],
+        });
+        return newItem;
     }
 
-    // Save media
-    async saveMedia(mediaItem: any): Promise<void> {
+    async deleteCategoryItem(itemId: string): Promise<void> {
+        const userData = await this.getCurrentUserData();
+        if (!userData) return;
+
+        await this.updateCurrentUserData({
+            categoryItems: userData.categoryItems.filter((i) => i.id !== itemId),
+            media: userData.media.map((m) => ({
+                ...m,
+                categoryItemIds: (m.categoryItemIds ?? []).filter((id) => id !== itemId),
+            })),
+        });
+    }
+
+    // --- Media ---
+
+    async saveMedia(mediaItem: MediaItem): Promise<void> {
         const userData = await this.getCurrentUserData();
         if (userData) {
-            userData.media.push(mediaItem);
+            userData.media.push({
+                ...mediaItem,
+                categoryItemIds: mediaItem.categoryItemIds ?? [],
+            });
             await this.updateCurrentUserData({ media: userData.media });
         }
     }
 
-    // Get all media
-    async getMedia(): Promise<any[]> {
+    async getMedia(): Promise<MediaItem[]> {
         const userData = await this.getCurrentUserData();
-        return userData?.media || [];
+        return userData?.media ?? [];
     }
 
-    // Logout
+    async updateMedia(mediaList: MediaItem[]): Promise<void> {
+        await this.updateCurrentUserData({ media: mediaList });
+    }
+
+    async updateMediaItem(mediaId: string, updates: Partial<MediaItem>): Promise<void> {
+        const userData = await this.getCurrentUserData();
+        if (!userData) return;
+
+        const media = userData.media.map((m) =>
+            m.id === mediaId ? { ...m, ...updates } : m
+        );
+        await this.updateCurrentUserData({ media });
+    }
+
+    async assignMediaCategories(mediaId: string, categoryItemIds: string[]): Promise<void> {
+        await this.updateMediaItem(mediaId, { categoryItemIds });
+    }
+
     async logout(): Promise<void> {
         this.currentUser = null;
         await AsyncStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
     }
 
-    // Generate recovery phrase
+    async getLocalBackup(): Promise<UserData | null> {
+        const users = await this.getAllUsers();
+        const currentUser = await this.getCurrentUser();
+        if (currentUser && users[currentUser.toLowerCase()]) {
+            return users[currentUser.toLowerCase()];
+        }
+        return null;
+    }
+
+    async restoreFromLocalBackup(backupData: UserData): Promise<void> {
+        await this.restoreFullBackup(backupData);
+    }
+
+    async restoreFullBackup(userData: UserData): Promise<void> {
+        const normalized = normalizeUserData(userData as unknown as Record<string, unknown>);
+        const users = await this.getAllUsers();
+        users[normalized.nickname.toLowerCase()] = normalized;
+        await this.saveAllUsers(users);
+        await this.setCurrentUser(normalized.nickname);
+    }
+
     private generateRecoveryPhrase(): string {
         const wordlist = [
             'abandon', 'ability', 'able', 'about', 'above', 'absent', 'absorb', 'abstract',
@@ -223,7 +332,7 @@ export class EncryptionService {
             'acoustic', 'acquire', 'across', 'act', 'action', 'actor', 'actress', 'actual',
             'adapt', 'add', 'addict', 'address', 'adjust', 'admit', 'adult', 'advance',
             'afford', 'afraid', 'again', 'age', 'agent', 'agree', 'ahead', 'aim',
-            'air', 'airport', 'aisle', 'alarm', 'album', 'alcohol', 'alert', 'alien'
+            'air', 'airport', 'aisle', 'alarm', 'album', 'alcohol', 'alert', 'alien',
         ];
 
         const words: string[] = [];
@@ -233,43 +342,31 @@ export class EncryptionService {
         return words.join(' ');
     }
 
-    // Get recovery phrase
     async getRecoveryPhrase(): Promise<string | null> {
         const userData = await this.getCurrentUserData();
         return userData?.recoveryPhrase || null;
     }
 
-    // Clear all data (for testing)
     async clearAllData(): Promise<void> {
         await AsyncStorage.clear();
         this.currentUser = null;
     }
 
-    // Get all accounts (for debugging)
     async getAllAccounts(): Promise<string[]> {
         const users = await this.getAllUsers();
         return Object.keys(users);
     }
 
-    // Add these methods to the EncryptionService class
-
-    // Get local backup
-    async getLocalBackup(): Promise<any> {
-        const users = await this.getAllUsers();
+    async getMasterKey(): Promise<string | null> {
         const currentUser = await this.getCurrentUser();
-        if (currentUser && users[currentUser.toLowerCase()]) {
-            return users[currentUser.toLowerCase()];
+        if (!currentUser) return null;
+
+        const users = await this.getAllUsers();
+        const userKey = currentUser.toLowerCase();
+
+        if (users[userKey]) {
+            return users[userKey].passphrase;
         }
         return null;
-    }
-
-    // Restore from local backup
-    async restoreFromLocalBackup(backupData: any): Promise<void> {
-        const users = await this.getAllUsers();
-        const currentUser = await this.getCurrentUser();
-        if (currentUser && users[currentUser.toLowerCase()]) {
-            users[currentUser.toLowerCase()] = backupData;
-            await this.saveAllUsers(users);
-        }
     }
 }

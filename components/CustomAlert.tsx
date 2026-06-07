@@ -8,6 +8,8 @@ import {
     ActivityIndicator,
     Dimensions,
 } from 'react-native';
+import { AppIcon, AppIconName } from './AppIcon';
+import { colors, radius, typography, shadows } from '../theme';
 
 const { width } = Dimensions.get('window');
 
@@ -19,53 +21,25 @@ interface CustomAlertProps {
     onClose?: () => void;
 }
 
+const TYPE_CONFIG = {
+    success: { color: colors.success, icon: 'checkmark-circle' as AppIconName },
+    error: { color: colors.error, icon: 'close-circle' as AppIconName },
+    info: { color: colors.info, icon: 'information-circle' as AppIconName },
+    loading: { color: colors.primary, icon: 'hourglass-outline' as AppIconName },
+};
+
 export const CustomAlert = ({ visible, type, title, message, onClose }: CustomAlertProps) => {
-    const getIcon = () => {
-        switch (type) {
-            case 'success':
-                return '✅';
-            case 'error':
-                return '❌';
-            case 'info':
-                return 'ℹ️';
-            case 'loading':
-                return null;
-            default:
-                return '📱';
-        }
-    };
-
-    const getColors = () => {
-        switch (type) {
-            case 'success':
-                return { bg: '#4CAF50', iconBg: '#45a049' };
-            case 'error':
-                return { bg: '#f44336', iconBg: '#da190b' };
-            case 'info':
-                return { bg: '#2196F3', iconBg: '#0b7dda' };
-            case 'loading':
-                return { bg: '#333', iconBg: '#444' };
-            default:
-                return { bg: '#333', iconBg: '#444' };
-        }
-    };
-
-    const colors = getColors();
+    const config = TYPE_CONFIG[type] || TYPE_CONFIG.info;
 
     return (
-        <Modal
-            transparent
-            visible={visible}
-            animationType="fade"
-            onRequestClose={onClose}
-        >
+        <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
             <View style={styles.overlay}>
-                <View style={[styles.alertContainer, { backgroundColor: colors.bg }]}>
-                    <View style={[styles.iconCircle, { backgroundColor: colors.iconBg }]}>
+                <View style={styles.alertContainer}>
+                    <View style={[styles.iconCircle, { backgroundColor: `${config.color}22`, borderColor: `${config.color}44` }]}>
                         {type === 'loading' ? (
-                            <ActivityIndicator size="large" color="#fff" />
+                            <ActivityIndicator size="large" color={config.color} />
                         ) : (
-                            <Text style={styles.iconText}>{getIcon()}</Text>
+                            <AppIcon name={config.icon} size={36} color={config.color} />
                         )}
                     </View>
 
@@ -73,7 +47,7 @@ export const CustomAlert = ({ visible, type, title, message, onClose }: CustomAl
                     <Text style={styles.message}>{message}</Text>
 
                     {onClose && type !== 'loading' && (
-                        <TouchableOpacity style={styles.button} onPress={onClose}>
+                        <TouchableOpacity style={styles.button} onPress={onClose} activeOpacity={0.85}>
                             <Text style={styles.buttonText}>Got it</Text>
                         </TouchableOpacity>
                     )}
@@ -86,64 +60,55 @@ export const CustomAlert = ({ visible, type, title, message, onClose }: CustomAl
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.8)',
+        backgroundColor: colors.overlayHeavy,
         justifyContent: 'center',
         alignItems: 'center',
+        padding: 24,
     },
     alertContainer: {
-        width: width * 0.75,
-        maxWidth: 280,
-        borderRadius: 20,
-        padding: 24,
+        width: width * 0.82,
+        maxWidth: 320,
+        backgroundColor: colors.surface,
+        borderRadius: radius.xl,
+        padding: 28,
         alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 10,
+        borderWidth: 1,
+        borderColor: colors.border,
+        ...shadows.card,
     },
     iconCircle: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: 72,
+        height: 72,
+        borderRadius: 36,
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 4,
-        elevation: 5,
-    },
-    iconText: {
-        fontSize: 32,
+        marginBottom: 20,
+        borderWidth: 1,
     },
     title: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        color: '#fff',
+        ...typography.heading,
+        color: colors.text,
         marginBottom: 8,
         textAlign: 'center',
     },
     message: {
-        fontSize: 14,
-        color: '#fff',
+        ...typography.caption,
+        color: colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 20,
-        opacity: 0.95,
+        marginBottom: 24,
         lineHeight: 20,
     },
     button: {
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        paddingHorizontal: 28,
-        paddingVertical: 10,
-        borderRadius: 25,
-        marginTop: 8,
+        backgroundColor: colors.primary,
+        paddingHorizontal: 32,
+        paddingVertical: 12,
+        borderRadius: radius.full,
+        minWidth: 120,
+        alignItems: 'center',
     },
     buttonText: {
-        color: '#fff',
-        fontSize: 14,
+        ...typography.bodyMedium,
+        color: colors.textInverse,
         fontWeight: '600',
-        letterSpacing: 0.5,
     },
 });

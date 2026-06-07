@@ -2,167 +2,170 @@ import React from 'react';
 import {
     View,
     Text,
-    TouchableOpacity,
     StyleSheet,
-    Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../components/AppIcon';
+import { WarningBanner } from '../components/WarningBanner';
+import { ScreenBackground } from '../components/ScreenBackground';
+import { GlassCard } from '../components/GlassCard';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { colors, spacing, radius, typography } from '../theme';
 
 interface WelcomeScreenProps {
     navigation: any;
     hasAccount: boolean;
 }
 
+const FEATURES = [
+    { icon: 'shield-checkmark-outline' as const, text: 'End-to-end encrypted' },
+    { icon: 'cloud-upload-outline' as const, text: 'Local & cloud backup' },
+    { icon: 'pricetags-outline' as const, text: 'Smart categories' },
+];
+
 export default function WelcomeScreen({ navigation, hasAccount }: WelcomeScreenProps) {
     return (
-        <SafeAreaView style={styles.container}>
-            <View style={styles.content}>
-                {/* Logo/Icon */}
-                <View style={styles.iconContainer}>
-                    <Text style={styles.icon}>🔒</Text>
+        <ScreenBackground>
+            <SafeAreaView style={styles.safeArea}>
+                <View style={styles.content}>
+                    <View style={styles.heroSection}>
+                        <View style={styles.logoRing}>
+                            <AppIcon name="lock-closed" size={40} color={colors.primaryLight} />
+                        </View>
+                        <Text style={styles.title}>Memory Vault</Text>
+                        <Text style={styles.subtitle}>
+                            Your private, encrypted memory storage
+                        </Text>
+                    </View>
+
+                    <GlassCard style={styles.featuresCard} padded={false}>
+                        {FEATURES.map((feature, index) => (
+                            <View
+                                key={feature.text}
+                                style={[
+                                    styles.feature,
+                                    index < FEATURES.length - 1 && styles.featureBorder,
+                                ]}
+                            >
+                                <View style={styles.featureIconWrap}>
+                                    <AppIcon name={feature.icon} size={22} color={colors.primaryLight} />
+                                </View>
+                                <Text style={styles.featureText}>{feature.text}</Text>
+                            </View>
+                        ))}
+                    </GlassCard>
+
+                    <View style={styles.actions}>
+                        {!hasAccount ? (
+                            <>
+                                <PrimaryButton
+                                    label="Create New Vault"
+                                    icon="sparkles-outline"
+                                    onPress={() => navigation.navigate('Signup')}
+                                />
+                                <PrimaryButton
+                                    label="Restore from Backup"
+                                    icon="refresh-outline"
+                                    variant="secondary"
+                                    onPress={() => navigation.navigate('Restore')}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <PrimaryButton
+                                    label="Unlock My Vault"
+                                    icon="lock-open-outline"
+                                    onPress={() => navigation.navigate('Login')}
+                                />
+                                <PrimaryButton
+                                    label="Restore from Backup"
+                                    icon="refresh-outline"
+                                    variant="secondary"
+                                    onPress={() => navigation.navigate('Restore')}
+                                />
+                            </>
+                        )}
+                    </View>
+
+                    <WarningBanner
+                        variant="info"
+                        message="Your passphrase never leaves your device."
+                        style={styles.securityNote}
+                    />
                 </View>
-
-                <Text style={styles.title}>Memory Vault</Text>
-                <Text style={styles.subtitle}>
-                    Your private, encrypted memory storage
-                </Text>
-
-                <View style={styles.features}>
-                    <View style={styles.feature}>
-                        <Text style={styles.featureIcon}>🔐</Text>
-                        <Text style={styles.featureText}>End-to-end encrypted</Text>
-                    </View>
-                    <View style={styles.feature}>
-                        <Text style={styles.featureIcon}>☁️</Text>
-                        <Text style={styles.featureText}>Google Drive backup</Text>
-                    </View>
-                    <View style={styles.feature}>
-                        <Text style={styles.featureIcon}>🏷️</Text>
-                        <Text style={styles.featureText}>Smart categories</Text>
-                    </View>
-                </View>
-
-                {!hasAccount ? (
-                    // New user flow
-                    <>
-                        <TouchableOpacity
-                            style={styles.primaryButton}
-                            onPress={() => navigation.navigate('Signup')}
-                        >
-                            <Text style={styles.primaryButtonText}>Create New Vault</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.secondaryButton}
-                            onPress={() => navigation.navigate('Restore')}
-                        >
-                            <Text style={styles.secondaryButtonText}>Restore from Backup</Text>
-                        </TouchableOpacity>
-                    </>
-                ) : (
-                    // Existing user flow
-                    <>
-                        <TouchableOpacity
-                            style={styles.primaryButton}
-                            onPress={() => navigation.navigate('Login')}
-                        >
-                            <Text style={styles.primaryButtonText}>Unlock My Vault</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.secondaryButton}
-                            onPress={() => navigation.navigate('Restore')}
-                        >
-                            <Text style={styles.secondaryButtonText}>Restore from Backup</Text>
-                        </TouchableOpacity>
-                    </>
-                )}
-
-                <Text style={styles.securityNote}>
-                    🔒 Your passphrase never leaves your device
-                </Text>
-            </View>
-        </SafeAreaView>
+            </SafeAreaView>
+        </ScreenBackground>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
+    safeArea: {
         flex: 1,
-        backgroundColor: '#000',
     },
     content: {
         flex: 1,
-        padding: 24,
+        padding: spacing.lg,
         justifyContent: 'center',
     },
-    iconContainer: {
+    heroSection: {
         alignItems: 'center',
-        marginBottom: 32,
+        marginBottom: spacing.xl,
     },
-    icon: {
-        fontSize: 80,
+    logoRing: {
+        width: 88,
+        height: 88,
+        borderRadius: 44,
+        backgroundColor: colors.glowPrimary,
+        borderWidth: 1,
+        borderColor: colors.borderFocus,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: spacing.lg,
     },
     title: {
-        fontSize: 32,
-        fontWeight: 'bold',
-        color: '#fff',
+        ...typography.hero,
+        color: colors.text,
         textAlign: 'center',
-        marginBottom: 12,
+        marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: 16,
-        color: '#666',
+        ...typography.body,
+        color: colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 48,
+        maxWidth: 280,
     },
-    features: {
-        marginBottom: 48,
+    featuresCard: {
+        marginBottom: spacing.xl,
+        overflow: 'hidden',
     },
     feature: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 16,
-        backgroundColor: '#1a1a1a',
-        padding: 12,
-        borderRadius: 12,
+        gap: 14,
+        paddingVertical: 16,
+        paddingHorizontal: spacing.lg,
     },
-    featureIcon: {
-        fontSize: 24,
-        marginRight: 12,
+    featureBorder: {
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    featureIconWrap: {
+        width: 40,
+        height: 40,
+        borderRadius: radius.sm,
+        backgroundColor: colors.glowPrimary,
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     featureText: {
-        color: '#fff',
-        fontSize: 16,
+        ...typography.bodyMedium,
+        color: colors.text,
+        flex: 1,
     },
-    primaryButton: {
-        backgroundColor: '#007AFF',
-        paddingVertical: 16,
-        borderRadius: 12,
-        alignItems: 'center',
-        marginBottom: 12,
-    },
-    primaryButtonText: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: '600',
-    },
-    secondaryButton: {
-        backgroundColor: '#1a1a1a',
-        paddingVertical: 16,
-        borderRadius: 12,
-        alignItems: 'center',
-        marginBottom: 12,
-    },
-    secondaryButtonText: {
-        color: '#007AFF',
-        fontSize: 18,
-        fontWeight: '600',
+    actions: {
+        gap: 12,
     },
     securityNote: {
-        textAlign: 'center',
-        color: '#666',
-        fontSize: 12,
-        marginTop: 24,
+        marginTop: spacing.lg,
     },
 });

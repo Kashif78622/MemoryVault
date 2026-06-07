@@ -6,6 +6,14 @@ import {
     StyleSheet,
     Text,
 } from 'react-native';
+import { AppIcon, AppIconName } from './AppIcon';
+import { colors, radius, typography } from '../theme';
+
+const LEGACY_ICON_MAP: Record<string, AppIconName> = {
+    person: 'person-outline',
+    lock: 'lock-closed-outline',
+    check: 'checkmark-circle-outline',
+};
 
 interface CustomInputProps {
     label?: string;
@@ -13,7 +21,7 @@ interface CustomInputProps {
     value: string;
     onChangeText: (text: string) => void;
     secureTextEntry?: boolean;
-    icon?: string;
+    icon?: AppIconName | 'person' | 'lock' | 'check';
     error?: string;
     multiline?: boolean;
     numberOfLines?: number;
@@ -33,30 +41,27 @@ export const CustomInput = ({
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
 
-    const togglePasswordVisibility = () => {
-        setIsPasswordVisible(!isPasswordVisible);
-    };
-
-    const getIconEmoji = () => {
-        switch (icon) {
-            case 'person': return '👤';
-            case 'lock': return '🔒';
-            case 'check': return '✅';
-            default: return '📝';
-        }
-    };
+    const resolvedIcon = icon
+        ? LEGACY_ICON_MAP[icon] || (icon as AppIconName)
+        : undefined;
 
     return (
         <View style={styles.container}>
             {label && <Text style={styles.label}>{label}</Text>}
-            <View style={[styles.inputContainer, isFocused && styles.focused, error && styles.errorBorder]}>
-                {icon && (
-                    <Text style={styles.icon}>{getIconEmoji()}</Text>
+            <View style={[
+                styles.inputContainer,
+                isFocused && styles.focused,
+                error && styles.errorBorder,
+            ]}>
+                {resolvedIcon && (
+                    <View style={styles.iconWrap}>
+                        <AppIcon name={resolvedIcon} size={18} color={isFocused ? colors.primaryLight : colors.textMuted} />
+                    </View>
                 )}
                 <TextInput
                     style={[styles.input, multiline && styles.multiline]}
                     placeholder={placeholder}
-                    placeholderTextColor="#666"
+                    placeholderTextColor={colors.textMuted}
                     value={value}
                     onChangeText={onChangeText}
                     secureTextEntry={secureTextEntry && !isPasswordVisible}
@@ -67,65 +72,63 @@ export const CustomInput = ({
                     textAlignVertical={multiline ? 'top' : 'center'}
                 />
                 {secureTextEntry && (
-                    <TouchableOpacity onPress={togglePasswordVisibility}>
-                        <Text style={styles.eyeIcon}>
-                            {isPasswordVisible ? '👁️' : '👁️‍🗨️'}
-                        </Text>
+                    <TouchableOpacity onPress={() => setIsPasswordVisible(!isPasswordVisible)} hitSlop={8}>
+                        <AppIcon
+                            name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+                            size={20}
+                            color={colors.textMuted}
+                        />
                     </TouchableOpacity>
                 )}
             </View>
-            {error && <Text style={styles.errorText}>{error}</Text>}
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
         </View>
     );
 };
 
 const styles = StyleSheet.create({
     container: {
-        marginBottom: 20,
+        marginBottom: 18,
     },
     label: {
-        color: '#fff',
-        fontSize: 14,
-        fontWeight: '500',
+        ...typography.label,
+        color: colors.textSecondary,
         marginBottom: 8,
     },
     inputContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#1a1a1a',
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: '#1a1a1a',
-        paddingHorizontal: 16,
+        backgroundColor: colors.bgElevated,
+        borderRadius: radius.md,
+        borderWidth: 1.5,
+        borderColor: colors.border,
+        paddingHorizontal: 14,
     },
     focused: {
-        borderColor: '#007AFF',
+        borderColor: colors.borderFocus,
+        backgroundColor: colors.surface,
     },
     errorBorder: {
-        borderColor: '#f44336',
+        borderColor: colors.error,
     },
-    icon: {
-        fontSize: 20,
-        marginRight: 12,
+    iconWrap: {
+        marginRight: 10,
     },
     input: {
         flex: 1,
-        color: '#fff',
+        color: colors.text,
         fontSize: 16,
-        paddingVertical: 16,
+        paddingVertical: 15,
     },
     multiline: {
-        minHeight: 80,
+        minHeight: 88,
         textAlignVertical: 'top',
-    },
-    eyeIcon: {
-        fontSize: 20,
-        marginLeft: 12,
+        paddingTop: 14,
     },
     errorText: {
-        color: '#f44336',
+        color: colors.error,
         fontSize: 12,
-        marginTop: 4,
+        marginTop: 6,
         marginLeft: 4,
     },
 });
